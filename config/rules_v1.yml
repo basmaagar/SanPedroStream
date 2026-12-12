@@ -1,0 +1,23 @@
+# Règles métier — version v1 (voir docs/schemas.md, section 5)
+version: v1
+vessel_types: {min: 70, max: 89}
+waiting:
+  max_sog_knots: 1.0
+  min_duration_minutes: 60
+  zone_types: [waiting_area, anchorage]
+transit:
+  max_hours_to_berth: 6
+abandon:
+  silence_hours: 6
+periods:
+  episodes_open_from: "2021-08-25T00:00:00Z"
+  episodes_open_until: "2021-11-15T23:59:59Z"
+  kpi_from: "2021-09-01T00:00:00Z"
+  kpi_until: "2021-11-15T23:59:59Z"
+  data_until: "2021-11-30T23:59:59Z"
+  train_until: "2021-10-31T23:59:59Z"
+  test_from: "2021-11-01T00:00:00Z"
+  test_until: "2021-11-15T23:59:59Z"
+streaming:
+  watermark: "2 minutes"
+  trigger_seconds: 10

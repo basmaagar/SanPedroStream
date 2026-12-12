@@ -1,0 +1,9 @@
+# Python packages of the Spark image (Python 3.10, Spark 3.5.3). Frozen on day 1.
+delta-spark==3.2.1
+great_expectations==1.6.4
+shapely==2.0.6
+pandas==2.1.4
+pyarrow==17.0.0
+psycopg2-binary==2.9.10
+mlflow-skinny==2.19.0
+pyyaml==6.0.2

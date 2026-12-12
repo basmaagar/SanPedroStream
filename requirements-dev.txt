@@ -1,0 +1,8 @@
+# Scripts run on the host (download, simulator, zones). Spark-side packages: infra/spark/requirements.txt
+pandas>=2.1,<2.3
+pyarrow>=15
+requests>=2.31
+shapely>=2.0
+psycopg2-binary>=2.9
+pyyaml>=6.0
+cryptography>=42

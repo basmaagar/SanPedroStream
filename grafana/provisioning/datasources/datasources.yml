@@ -1,0 +1,19 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+  # Spark lag, throughput and heartbeat, written by the StreamingQueryListener (stream_progress)
+  - name: Ops
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: ops
+    jsonData:
+      database: ops
+      sslmode: disable
+      postgresVersion: 1600
+    secureJsonData:
+      password: ${OPS_PASSWORD}

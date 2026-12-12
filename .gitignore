@@ -1,0 +1,14 @@
+.env
+data/raw/
+data/parquet/
+data/spool/
+data/spool_*/
+!data/sample/
+checkpoints/
+spark-warehouse/
+metastore_db/
+derby.log
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/

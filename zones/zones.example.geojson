@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"zone_id": "EXAMPLE_WAIT_1", "zone_type": "waiting_area", "name": "FICTIF - zone d'attente",
+                     "terminal": null, "port": "LB", "capacity": 10, "berth_state": "open"},
+      "geometry": {"type": "Polygon", "coordinates": [[[-118.25, 33.60], [-118.15, 33.60], [-118.15, 33.68], [-118.25, 33.68], [-118.25, 33.60]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"zone_id": "EXAMPLE_BERTH_1", "zone_type": "berth", "name": "FICTIF - poste",
+                     "terminal": "FICTIF", "port": "LA", "capacity": 1, "berth_state": "open"},
+      "geometry": {"type": "Polygon", "coordinates": [[[-118.27, 33.74], [-118.26, 33.74], [-118.26, 33.745], [-118.27, 33.745], [-118.27, 33.74]]]}
+    }
+  ]
+}

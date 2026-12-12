@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- Backend: PostgreSQL database "metastore". ${env.X} is read from the container environment. -->
+  <property><name>javax.jdo.option.ConnectionURL</name><value>jdbc:postgresql://postgres:5432/metastore</value></property>
+  <property><name>javax.jdo.option.ConnectionDriverName</name><value>org.postgresql.Driver</value></property>
+  <property><name>javax.jdo.option.ConnectionUserName</name><value>metastore</value></property>
+  <property><name>javax.jdo.option.ConnectionPassword</name><value>${env.METASTORE_PASSWORD}</value></property>
+  <property><name>hive.metastore.uris</name><value>thrift://0.0.0.0:9083</value></property>
+  <property><name>hive.metastore.schema.verification</name><value>true</value></property>
+  <property><name>hive.metastore.warehouse.dir</name><value>s3a://gold/warehouse</value></property>
+  <property><name>metastore.storage.schema.reader.impl</name><value>org.apache.hadoop.hive.metastore.SerDeStorageSchemaReader</value></property>
+
+  <!-- S3A -> MinIO, credentials from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (identity spark-jobs) -->
+  <property><name>fs.s3a.endpoint</name><value>http://minio:9000</value></property>
+  <property><name>fs.s3a.path.style.access</name><value>true</value></property>
+  <property><name>fs.s3a.connection.ssl.enabled</name><value>false</value></property>
+  <property><name>fs.s3a.impl</name><value>org.apache.hadoop.fs.s3a.S3AFileSystem</value></property>
+  <property><name>fs.s3a.aws.credentials.provider</name><value>com.amazonaws.auth.EnvironmentVariableCredentialsProvider</value></property>
+</configuration>
