@@ -11,6 +11,7 @@ x-spark-jobs-env: &spark-jobs-env
   PSEUDO_SALT: ${PSEUDO_SALT}
   OPS_PASSWORD: ${OPS_PASSWORD}
   IDMAP_PASSWORD: ${IDMAP_PASSWORD}
+  MLFLOW_TRACKING_URI: http://mlflow:5000
 
 x-airflow-env: &airflow-env
   AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -20,10 +21,13 @@ x-airflow-env: &airflow-env
   AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
   AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
   AIRFLOW_CONN_SPARK_DEFAULT: spark://spark-master:7077?deploy-mode=client
+  # Spark tasks run as short-lived containers of the Spark image, through the restricted proxy
+  SANPEDRO_DOCKER_URL: tcp://docker-proxy:2375
+  SANPEDRO_NETWORK: sanpedro_default
+  HOST_PROJECT_DIR: ${HOST_PROJECT_DIR:-}
   <<: *spark-jobs-env
 
 x-airflow: &airflow
-  build: ./infra/airflow
   image: sanpedro/airflow:2.10.5
   environment: *airflow-env
   volumes:
@@ -126,7 +130,8 @@ services:
 
   # ---------------------------------------------------------------- lakehouse
   minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    # MinIO removed its free images from Docker Hub (Sept. 2026): community fork by Pigsty, same API and MINIO_* variables
+    image: pgsty/silo:latest
     profiles: [core]
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -141,7 +146,7 @@ services:
     mem_limit: 256m
 
   minio-init:
-    image: minio/mc:RELEASE.2024-11-21T17-21-54Z
+    image: pgsty/mc:latest
     profiles: [core]
     entrypoint: ["/bin/sh", "/init.sh"]
     environment:
@@ -173,7 +178,7 @@ services:
       test: ["CMD", "bash", "-c", "</dev/tcp/localhost/9083"]
       interval: 10s
       retries: 30
-    mem_limit: 384m
+    mem_limit: 512m
 
   # ---------------------------------------------------------------- Spark
   # Standalone master/worker: batch jobs only (availableNow, training), spark.cores.max=2.
@@ -185,7 +190,7 @@ services:
     environment:
       SPARK_DAEMON_MEMORY: 128m
     ports: ["127.0.0.1:8081:8080"]
-    mem_limit: 256m
+    mem_limit: 384m
 
   spark-worker:
     image: sanpedro/spark:3.5.3
@@ -216,11 +221,20 @@ services:
       - hive.server2.thrift.port=10000
       - --hiveconf
       - hive.server2.thrift.bind.host=0.0.0.0
+      # login required: users and passwords come from THRIFT_USER_<NAME> (infra/thrift/README.md);
+      # an empty password disables that user (every login refused until .env is filled)
+      - --hiveconf
+      - hive.server2.authentication=CUSTOM
+      - --hiveconf
+      - hive.server2.custom.authentication.class=ma.emsi.sanpedro.EnvPasswdAuthenticator
     environment:
       SPARK_NO_DAEMONIZE: "true"
       SPARK_LOG_DIR: /tmp/spark-logs
       AWS_ACCESS_KEY_ID: thrift
       AWS_SECRET_ACCESS_KEY: ${MINIO_THRIFT_SECRET}
+      THRIFT_USER_SUPERSET: ${THRIFT_SUPERSET_PASSWORD:-}
+      THRIFT_USER_OPERATOR: ${THRIFT_OPERATOR_PASSWORD:-}
+    volumes: ["./infra/thrift/sanpedro-thrift-auth.jar:/opt/spark/jars/sanpedro-thrift-auth.jar:ro"]
     ports: ["127.0.0.1:10000:10000"]
     depends_on:
       hive-metastore: {condition: service_healthy}
@@ -235,9 +249,21 @@ services:
     environment: *spark-jobs-env
     volumes: [".:/app:ro"]
 
+  # Same image in local mode (driver = executor, 2 GB): model training, whose MLflow model
+  # export needs one shared filesystem.  docker compose --profile tools run --rm spark-local <job.py> ...
+  spark-local:
+    image: sanpedro/spark:3.5.3
+    profiles: [tools]
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--driver-memory", "2g",
+                 "--conf", "spark.ui.enabled=false"]
+    environment: *spark-jobs-env
+    volumes: [".:/app:ro"]
+    mem_limit: 3g
+
   # ---------------------------------------------------------------- MLOps
   airflow-init:
     <<: *airflow
+    build: ./infra/airflow   # the only Airflow service that builds; the others reuse the image
     profiles: [core]
     entrypoint: ["/bin/bash", "-c"]
     command:
@@ -249,6 +275,20 @@ services:
       AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
     restart: "no"
 
+  # Restricted Docker API for Airflow: containers and images only (no exec, volumes, swarm, secrets...)
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    profiles: [core]
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      POST: 1
+      EXEC: 0
+      VOLUMES: 0
+      NETWORKS: 0
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    mem_limit: 64m
+
   airflow-webserver:
     <<: *airflow
     profiles: [core]
@@ -256,7 +296,7 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       airflow-init: {condition: service_completed_successfully}
-    mem_limit: 768m
+    mem_limit: 1g
 
   airflow-scheduler:
     <<: *airflow
@@ -264,6 +304,7 @@ services:
     command: ["scheduler"]
     depends_on:
       airflow-init: {condition: service_completed_successfully}
+      docker-proxy: {condition: service_started}
     mem_limit: 640m
 
   mlflow:
@@ -286,7 +327,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       minio-init: {condition: service_completed_successfully}
-    mem_limit: 384m
+    mem_limit: 512m
 
   # ---------------------------------------------------------------- restitution
   superset-init:

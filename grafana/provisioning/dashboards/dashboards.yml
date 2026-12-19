@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: sanpedro
+    folder: SanPedro-Stream
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json

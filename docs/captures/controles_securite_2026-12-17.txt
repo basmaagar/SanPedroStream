@@ -1,0 +1,42 @@
+Contrôles de sécurité — .\scripts\check_security.ps1 -Space full -Version v3 — 17/12/2026 09:33
+
+== Thrift Server (Spark SQL) ==
+PASS  connection without password is refused
+PASS  operator reads Gold
+PASS  operator cannot read Silver (MinIO identity limited to Gold)
+PASS  operator cannot read Bronze
+== Kafka ACLs ==
+PASS  anonymous client lists topics (denied)
+PASS  admin lists topics (control) (allowed)
+PASS  spark reads ais.replay (its own group) (allowed)
+PASS  spark writes to ais.replay (denied)
+PASS  spark reads with a foreign group (denied)
+PASS  connect reads ais.replay (denied)
+PASS  exporter reads ais.replay (denied)
+PASS  exporter writes to ais.demo (denied)
+== GDPR: Silver and Gold of full/v3 ==
+PASS  silver.silver_ais_clean: no identifier column
+PASS  silver.silver_ais_clean: no raw MMSI/IMO value in 5 text columns
+PASS  silver.silver_ais_clean: mmsi_hash is a SHA-256 hex digest
+PASS  silver.quarantine_ais: no identifier column
+PASS  silver.silver_zones: no identifier column
+PASS  silver.silver_zones: no raw MMSI/IMO value in 8 text columns
+PASS  gold.gold_vessel_positions: no identifier column
+PASS  gold.gold_vessel_positions: no raw MMSI/IMO value in 4 text columns
+PASS  gold.gold_vessel_positions: mmsi_hash is a SHA-256 hex digest
+PASS  gold.gold_waiting_episodes: no identifier column
+PASS  gold.gold_waiting_episodes: no raw MMSI/IMO value in 6 text columns
+PASS  gold.gold_waiting_episodes: mmsi_hash is a SHA-256 hex digest
+PASS  gold.gold_vessel_state: no identifier column
+PASS  gold.gold_vessel_state: no raw MMSI/IMO value in 5 text columns
+PASS  gold.gold_vessel_state: mmsi_hash is a SHA-256 hex digest
+PASS  gold.gold_congestion_hourly: no identifier column
+PASS  gold.gold_congestion_hourly: no raw MMSI/IMO value in 2 text columns
+PASS  gold.gold_wait_predictions: no identifier column
+PASS  gold.gold_wait_predictions: no raw MMSI/IMO value in 6 text columns
+PASS  gold.gold_wait_predictions: mmsi_hash is a SHA-256 hex digest
+
+ALL SECURITY CHECKS PASSED (32/32)
+
+Note : quarantine_ais conserve le message brut (MMSI en clair) pour l'inspection des rejets ; la table
+reste dans Silver, que le Thrift Server ne peut pas lire (contrôle ci-dessus), et n'est exposée nulle part.

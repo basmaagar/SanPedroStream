@@ -1,0 +1,96 @@
+# Streaming services (cahier des charges §4.2): one Compose project per space and version.
+#   $env:SPACE="full"; $env:VERSION="v1"
+#   docker compose -f streaming.yml -p sanpedro-full-v1 up -d ingest
+#   docker compose -f streaming.yml -p sanpedro-full-v1 logs -f ingest
+#   docker compose -f streaming.yml -p sanpedro-full-v1 down
+# The driver runs in this container in local mode (no standalone worker): its memory limit covers
+# driver, executor threads and the Python workers. Joins the core stack's network (sanpedro_default).
+
+x-spark-jobs-env: &spark-jobs-env
+  AWS_ACCESS_KEY_ID: spark-jobs
+  AWS_SECRET_ACCESS_KEY: ${MINIO_SPARK_SECRET}
+  KAFKA_SPARK_PASSWORD: ${KAFKA_SPARK_PASSWORD}
+  PSEUDO_SALT: ${PSEUDO_SALT}
+  OPS_PASSWORD: ${OPS_PASSWORD}
+  IDMAP_PASSWORD: ${IDMAP_PASSWORD}
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  GX_ANALYTICS_ENABLED: "false"
+
+services:
+  ingest:
+    image: sanpedro/spark:3.5.3
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[3]
+      - --driver-memory
+      - 1500m
+      - --conf
+      - spark.ui.enabled=false
+      - /app/spark/jobs/ingest.py
+      - --space
+      - ${SPACE:?set SPACE to full or demo}
+      - --version
+      - ${VERSION:-v1}
+      - --mode
+      - continuous
+    environment: *spark-jobs-env
+    volumes: [".:/app:ro"]
+    restart: unless-stopped
+    mem_limit: 2800m
+
+  gold:
+    image: sanpedro/spark:3.5.3
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --driver-memory
+      - 1500m
+      - --conf
+      - spark.ui.enabled=false
+      - /app/spark/jobs/gold.py
+      - --space
+      - ${SPACE:?set SPACE to full or demo}
+      - --version
+      - ${VERSION:-v1}
+      - --rules
+      - /app/config/${RULES:-rules_v1.yml}
+      - --mode
+      - continuous
+    environment: *spark-jobs-env
+    volumes: [".:/app:ro"]
+    restart: unless-stopped
+    mem_limit: 2800m
+
+  # One-shot history load of Gold (Kafka replay): day order, chunks of 7 days, resumable.
+  #   docker compose -f streaming.yml -p sanpedro-full-v2 up -d gold-backfill
+  # then start the 'gold' service: it resumes after the backfill.
+  gold-backfill:
+    image: sanpedro/spark:3.5.3
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --driver-memory
+      - 1500m
+      - --conf
+      - spark.ui.enabled=false
+      - /app/spark/jobs/gold.py
+      - --space
+      - ${SPACE:?set SPACE to full or demo}
+      - --version
+      - ${VERSION:-v1}
+      - --rules
+      - /app/config/${RULES:-rules_v1.yml}
+      - --mode
+      - backfill
+    environment: *spark-jobs-env
+    volumes: [".:/app:ro"]
+    restart: "no"
+    mem_limit: 2800m
+
+networks:
+  default:
+    name: sanpedro_default
+    external: true

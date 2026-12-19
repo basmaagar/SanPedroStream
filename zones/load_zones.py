@@ -8,6 +8,7 @@ Each feature: a Polygon (WGS84, lon/lat) with properties
 Usage:
   python zones/load_zones.py --dry-run                 # validate only
   PORT_REF_PASSWORD=... python zones/load_zones.py     # upsert (localhost:5432)
+  PORT_REF_PASSWORD=... python zones/load_zones.py --prune   # also delete zones absent from the file
 """
 from __future__ import annotations
 
@@ -84,6 +85,7 @@ def main() -> None:
     p.add_argument("--file", default=Path(__file__).with_name("zones.geojson"), type=Path)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--host", default=os.environ.get("PGHOST", "localhost"))
+    p.add_argument("--prune", action="store_true", help="delete zones that are not in the file")
     a = p.parse_args()
     rows, errors = validate(json.loads(a.file.read_text()))
     for e in errors:
@@ -95,11 +97,17 @@ def main() -> None:
     if a.dry_run:
         return
     import psycopg2
-    with psycopg2.connect(host=a.host, dbname="port_ref", user="port_ref",
+    with psycopg2.connect(host=a.host, port=int(os.environ.get("PGPORT", "5432")), dbname="port_ref", user="port_ref",
                           password=os.environ["PORT_REF_PASSWORD"]) as conn, conn.cursor() as cur:
         for r in rows:
             cur.execute(UPSERT, r)
-    print("upserted (unchanged zones produce no CDC event)")
+        deleted = []
+        if a.prune:
+            cur.execute("DELETE FROM zones WHERE NOT (zone_id = ANY(%s)) RETURNING zone_id",
+                        ([r["zone_id"] for r in rows],))
+            deleted = [x[0] for x in cur.fetchall()]
+    print(f"upserted {len(rows)} zones (unchanged zones produce no CDC event)"
+          + (f"; deleted {deleted}" if deleted else ""))
 
 
 if __name__ == "__main__":

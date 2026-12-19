@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Replay real AIS messages (filtered Parquet) as a live feed.
 
-Messages are written, unchanged, as small CSV files into a spool directory that the
-Kafka Connect SpoolDir connector watches. Each file is written under a temporary name
+Messages are written, unchanged, as small JSON Lines files (one message per line, every
+field a string) into a spool directory that the Kafka Connect SpoolDir connector watches. Each file is written under a temporary name
 and then renamed, so the connector never reads a half-written file.
 
 Two speeds:
@@ -14,15 +14,16 @@ Examples:
   python simulator/simulator.py --from 2021-08-25 --to 2021-11-30 --spool data/spool/replay --speed full
   # live display during the demo: one day at x60
   python simulator/simulator.py --from 2021-11-08 --to 2021-11-08 --spool data/spool/demo --speed 60
+  # resume a live demo exactly where the data stopped, up to the end of 2021-11-15
+  python simulator/simulator.py --start-at 2021-11-12T08:07:00 --to 2021-11-15 --spool data/spool/demo/in --speed 30
   # inject the demo's corrupted rows
   python simulator/simulator.py --inject-bad --spool data/spool/demo
 """
 from __future__ import annotations
 
 import argparse
-import csv
 import datetime as dt
-import io
+import json
 import os
 import signal
 import sys
@@ -45,7 +46,7 @@ def _handle_stop(*_):
 
 
 class SpoolWriter:
-    """Writes CSV batches atomically: <spool>/.ais_<seq>.csv.tmp -> <spool>/ais_<seq>.csv"""
+    """Writes JSON Lines batches atomically: <spool>/.ais_<seq>.json.tmp -> <spool>/ais_<seq>.json"""
 
     def __init__(self, spool: Path, run_id: str):
         self.spool = spool
@@ -58,11 +59,14 @@ class SpoolWriter:
         if df.empty:
             return None
         self.seq += 1
-        name = f"{FILE_PREFIX}{self.run_id}_{self.seq:08d}.csv"
-        tmp = self.spool / f".{name}.tmp"  # does not match the connector's ^ais_.*\.csv$ pattern
-        buf = io.StringIO()
-        df.to_csv(buf, index=False, columns=COLUMNS, quoting=csv.QUOTE_MINIMAL, na_rep="")
-        tmp.write_text(buf.getvalue(), encoding="utf-8")
+        name = f"{FILE_PREFIX}{self.run_id}_{self.seq:08d}.json"
+        tmp = self.spool / f".{name}.tmp"  # does not match the connector's ^ais_.*\.json$ pattern
+        lines = []
+        for rec in df[COLUMNS].astype(object).where(df[COLUMNS].notna(), None).itertuples(index=False):
+            # every value stays the original text; empty -> null
+            lines.append(json.dumps({c: (v if v not in ("",) else None) for c, v in zip(COLUMNS, rec)},
+                                    ensure_ascii=False, separators=(",", ":")))
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
         final = self.spool / name
         os.replace(tmp, final)
         self.rows += len(df)
@@ -97,14 +101,13 @@ def run_paced(days, writer: SpoolWriter, speed: float, window_s: int) -> None:
     """Emit one file per --window-seconds of event time; wall clock follows event time / speed."""
     t0_event = None
     t0_wall = time.monotonic()
-    window = pd.Timedelta(seconds=window_s)
     for day, df in days:
         df = df.dropna(subset=["_t"])
         if df.empty:
             continue
         if t0_event is None:
             t0_event = df["_t"].iloc[0].floor(f"{window_s}s")
-        bucket = ((df["_t"] - t0_event) // window).astype("int64")
+        bucket = ((df["_t"] - t0_event).dt.total_seconds() // window_s).astype("int64")
         for b, part in df.groupby(bucket, sort=True):
             if _stop:
                 return
@@ -136,6 +139,8 @@ def main() -> None:
     p.add_argument("--spool", required=True, type=Path, help="directory watched by SpoolDir")
     p.add_argument("--from", dest="start", type=dt.date.fromisoformat)
     p.add_argument("--to", dest="end", type=dt.date.fromisoformat)
+    p.add_argument("--start-at", type=dt.datetime.fromisoformat,
+                   help="skip messages before this UTC time (resume a live demo); sets --from to its date")
     p.add_argument("--speed", default="full", help="'full' or a multiplier (1 = real time)")
     p.add_argument("--max-rows", type=int, default=50_000, help="rows per file in full mode")
     p.add_argument("--window-seconds", type=int, default=60, help="event time per file in paced mode")
@@ -150,10 +155,15 @@ def main() -> None:
     if a.inject_bad:
         print(writer.write(bad_rows(a.bad_time)))
         return
+    if a.start_at:
+        a.start = a.start_at.date()
     if not (a.start and a.end):
         p.error("--from and --to are required unless --inject-bad")
 
     days = iter_days(a.parquet, a.start, a.end)
+    if a.start_at:
+        cut = pd.Timestamp(a.start_at, tz="UTC") if a.start_at.tzinfo is None else pd.Timestamp(a.start_at)
+        days = ((d, df[df["_t"] >= cut]) for d, df in days)
     t = time.monotonic()
     if a.speed == "full":
         run_full(days, writer, a.max_rows)

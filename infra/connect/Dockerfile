@@ -26,3 +26,6 @@ EOF
 # Stage 2: Debezium Connect + SpoolDir
 FROM quay.io/debezium/connect:2.7.3.Final
 COPY --from=spooldir --chown=kafka:kafka /out/ /kafka/connect/spooldir/
+# The Confluent Hub archive does not ship Guava (Confluent Platform provides it): add it to the plugin
+ADD --chown=kafka:kafka --chmod=644 https://repo1.maven.org/maven2/com/google/guava/guava/32.1.3-jre/guava-32.1.3-jre.jar /kafka/connect/spooldir/
+ADD --chown=kafka:kafka --chmod=644 https://repo1.maven.org/maven2/com/google/guava/failureaccess/1.0.1/failureaccess-1.0.1.jar /kafka/connect/spooldir/

@@ -16,3 +16,11 @@ Pour la démo CDC (fermeture d'un poste) :
 ```sql
 UPDATE zones SET berth_state = 'closed' WHERE zone_id = '<poste>';
 ```
+
+## Jour 3 : zones refaites (`build_zones.py`)
+Constat sur full/v3 : avec deux rectangles de terminaux approximatifs, un navire à quai hors
+rectangle (Pier J, Long Beach Est, postes pétroliers et vraquiers) était arrêté dans
+WAIT_OFFSHORE, qui couvrait toute la boîte : son temps à quai comptait comme de l'attente.
+Nouvelle carte : mouillages officiels B à G inchangés ; une zone de postes par port (bassin
+intérieur, derrière les digues, mouillages retirés) ; WAIT_OFFSHORE = la boîte moins ces deux
+zones. Aucun chevauchement avec une zone de postes. Régénérer : `python zones/build_zones.py`.

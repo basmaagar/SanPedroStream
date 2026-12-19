@@ -1,0 +1,35 @@
+# Règles métier — version v2 (voir docs/schemas.md, section 5)
+# Changement par rapport à v1 (constat sur full/v2, 1 447 épisodes) : 917 abandonnés dont 533 suivis
+# d'un nouvel épisode du même navire dans les 48 h. En 2021 beaucoup de navires dérivent au large ou
+# sortent de la zone puis reviennent : avec 6 h, une même attente était coupée en deux.
+# v2 : 48 h de transit ou de silence avant d'abandonner un épisode.
+version: v2
+vessel_types: {min: 70, max: 89}          # cargo 70-79, tanker 80-89
+waiting:
+  max_sog_knots: 1.0                      # stationary below this speed
+  min_duration_minutes: 60                # stationary this long in a waiting zone -> episode opens
+  zone_types: [waiting_area, anchorage]
+transit:
+  min_sog_knots: 3.0                      # a waiting ship moving at least this fast -> in_transit
+  max_hours_to_berth: 48                  # v1: 6. In transit longer than this without berthing -> abandoned
+berth:
+  min_stationary_minutes: 30              # stationary this long in a berth area -> berthed
+abandon:
+  silence_hours: 48                       # v1: 6. No message for this long -> abandoned
+periods:
+  episodes_open_from: "2021-08-25T00:00:00Z"
+  episodes_open_until: "2021-11-15T23:59:59Z"
+  kpi_from: "2021-09-01T00:00:00Z"
+  kpi_until: "2021-11-15T23:59:59Z"
+  data_until: "2021-11-30T23:59:59Z"
+  validation_from: "2021-10-01T00:00:00Z"  # model selection: 2 expanding-window folds over October
+  train_until: "2021-10-31T23:59:59Z"
+  test_from: "2021-11-01T00:00:00Z"
+  test_until: "2021-11-15T23:59:59Z"
+streaming:
+  watermark: "2 minutes"
+  trigger_seconds: 10
+model:                                    # used by spark/jobs/train.py only (no effect on Gold)
+  # berthed episodes longer than this are left out of training and evaluation: ships laid up or
+  # anchored for other reasons than the berth queue (v3: 49 of 587 above 21 days, max 63 days)
+  max_train_wait_hours: 1008              # 42 days

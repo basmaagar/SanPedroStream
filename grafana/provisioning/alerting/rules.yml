@@ -1,0 +1,104 @@
+# Alertes SanPedro-Stream (provisionnées au démarrage de Grafana, visibles dans Alerting > Alert rules).
+# Pas de serveur de mail en local : l'état des alertes se lit dans Grafana (Firing / Normal).
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: sanpedro-pipeline
+    folder: SanPedro-Stream
+    interval: 1m
+    rules:
+      - uid: sanpedro-job-dead
+        title: Job de streaming arrêté
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Un job ingest ou gold n'a envoyé ni micro-lot ni signal de vie depuis plus de 2 minutes.
+        labels: {severity: critical}
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: ops
+            model:
+              refId: A
+              rawQuery: true
+              editorMode: code
+              format: table
+              rawSql: >-
+                SELECT count(*) AS dead FROM active_jobs
+                WHERE NOT alive AND last_seen > now() - interval '30 minutes'
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions: [{evaluator: {type: gt, params: [0]}}]
+
+      - uid: sanpedro-lag-high
+        title: Retard Spark élevé
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Plus de 100 000 messages Kafka en attente pendant 5 minutes (le traitement ne suit plus le flux).
+        labels: {severity: warning}
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: ops
+            model:
+              refId: A
+              rawQuery: true
+              editorMode: code
+              format: table
+              rawSql: >-
+                SELECT coalesce(max(avg_offsets_behind), 0) AS lag FROM stream_progress
+                WHERE recorded_at > now() - interval '5 minutes' AND query LIKE 'bronze%'
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions: [{evaluator: {type: gt, params: [100000]}}]
+
+      - uid: sanpedro-rejection-high
+        title: Taux de rejet qualité au-dessus du seuil
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Un micro-lot des 10 dernières minutes a rejeté plus de 5 % de ses lignes (suite Great Expectations).
+        labels: {severity: warning}
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: ops
+            model:
+              refId: A
+              rawQuery: true
+              editorMode: code
+              format: table
+              rawSql: >-
+                SELECT coalesce(max(rejection_rate), 0) * 100 AS rejection_pct FROM quality_runs
+                WHERE run_at > now() - interval '10 minutes'
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions: [{evaluator: {type: gt, params: [5]}}]

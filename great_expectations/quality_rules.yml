@@ -1,0 +1,41 @@
+# Single source of the quality rules (cahier des charges §5.3).
+# spark/jobs/quality.py generates from this file BOTH:
+#   - the Spark SQL routing (valid rows -> Silver, failed rows -> quarantine with the rule names)
+#   - the Great Expectations suite run on every micro-batch (results -> ops.quality_runs)
+# Rules apply to the TYPED columns (after casting and sentinel -> null), so both always agree.
+#
+# kinds: not_null | regex | between | in_set | parseable
+#   between / in_set accept nulls (use not_null for required columns)
+#   parseable: the raw text is either empty or a valid number (garbage text fails)
+
+suites:
+  ais_silver_entry:
+    max_rejection_rate: 0.05      # above this, the micro-batch is marked failed (Grafana alert)
+    rules:
+      - {name: mmsi_not_null,        kind: not_null, column: mmsi}
+      - {name: mmsi_9_digits,        kind: regex,    column: mmsi, pattern: "^[0-9]{9}$"}
+      - {name: event_time_not_null,  kind: not_null, column: event_time}
+      - {name: lat_not_null,         kind: not_null, column: lat}
+      - {name: lon_not_null,         kind: not_null, column: lon}
+      - {name: lat_in_zone,          kind: between,  column: lat,     min: 33.3,   max: 34.0}
+      - {name: lon_in_zone,          kind: between,  column: lon,     min: -118.7, max: -117.7}
+      - {name: sog_0_50,             kind: between,  column: sog,     min: 0,      max: 50}
+      - {name: cog_0_360,            kind: between,  column: cog,     min: 0,      max: 359.9}
+      - {name: heading_0_359,        kind: between,  column: heading, min: 0,      max: 359}
+      - {name: length_plausible,     kind: between,  column: length,  min: 0,      max: 500}
+      - {name: width_plausible,      kind: between,  column: width,   min: 0,      max: 80}
+      - {name: draft_plausible,      kind: between,  column: draft,   min: 0,      max: 30}
+      - {name: status_0_15,          kind: in_set,   column: status,  values: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}
+      - {name: lat_parseable,        kind: parseable, column: lat}
+      - {name: lon_parseable,        kind: parseable, column: lon}
+      - {name: sog_parseable,        kind: parseable, column: sog}
+      - {name: vessel_type_parseable, kind: parseable, column: vessel_type}
+
+  zones_silver_entry:
+    max_rejection_rate: 0.0
+    rules:
+      - {name: zone_id_not_null,     kind: not_null, column: zone_id}
+      - {name: zone_type_known,      kind: in_set,   column: zone_type,   values: [waiting_area, anchorage, berth]}
+      - {name: capacity_positive,    kind: between,  column: capacity,    min: 1, max: 1000}
+      - {name: berth_state_known,    kind: in_set,   column: berth_state, values: [open, closed, reduced]}
+      - {name: geometry_is_polygon,  kind: regex,    column: geometry_wkt, pattern: "^POLYGON *\\(\\("}

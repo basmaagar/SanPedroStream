@@ -1,0 +1,32 @@
+Live measurements demo/v2 - 2026-12-17T13:59:45
+== starting demo/v2 streams (ingest + gold) ==
+Thrift Server answers
+2:02:11 PM  backlog check: Gold up to 2021-11-11 12:07:59.0
+2:03:00 PM  backlog check: Gold up to 2021-11-11 12:07:59.0
+2:03:46 PM  backlog check: Gold up to 2021-11-11 12:07:59.0
+memory, core + 2 streams idle: 8.84 GiB
+simulator started at 2:04:29 PM: 2021-11-12 at x60 (1 s of wall clock = 1 min of ship time)
+2:05:09 PM  no position of 2021-11-12 in Gold yet (memory 9.1 GiB)
+2:05:49 PM  no position of 2021-11-12 in Gold yet (memory 9.37 GiB)
+2:06:48 PM  Gold up to 00:04 ship time, latency 135 s, memory 9.52 GiB
+2:07:30 PM  Gold up to 00:04 ship time, latency 177 s, memory 9.6 GiB
+CDC: BERTH_LB closed in PostgreSQL at 2:07:31 PM
+2:08:08 PM  Gold up to 00:04 ship time, latency 215 s, memory 9.82 GiB
+2:09:22 PM  Gold up to 00:04 ship time, latency 289 s, memory 10.12 GiB
+2:10:28 PM  Gold up to 00:04 ship time, latency 355 s, memory 9.91 GiB
+2:11:58 PM  Gold up to 01:59 ship time, latency 330 s, memory 9.84 GiB
+2:12:55 PM  Gold up to 01:59 ship time, latency 387 s, memory 9.87 GiB
+2:13:41 PM  Gold up to 01:59 ship time, latency 432 s, memory 10.08 GiB
+CDC: Gold shows BERTH_LB capacity 0 after 389 s
+CDC: BERTH_LB reopened
+2:14:35 PM  Gold up to 01:59 ship time, latency 486 s, memory 9.98 GiB
+2:15:23 PM  Gold up to 08:07 ship time, latency 167 s, memory 10.06 GiB
+2:15:56 PM  Gold up to 08:07 ship time, latency 200 s, memory 10.11 GiB
+2:16:30 PM  Gold up to 08:07 ship time, latency 234 s, memory 9.92 GiB
+Thrift Server at the end: running oom=false restarts=0
+
+== RESULTS ==
+end-to-end latency (simulator -> Gold): median 289 s, min 135 s, max 486 s (12 measures)
+CDC berth closure -> Gold: 389 s
+memory: idle 8.84 GiB, peak 10.12 GiB (all containers)
+Streams left running; stop them with: docker compose -f streaming.yml -p sanpedro-demo-v2 stop
